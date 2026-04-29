@@ -1,0 +1,27 @@
+diff --git a/app/calculator.py b/app/calculator.py
+index 1111111..2222222 100644
+--- a/app/calculator.py
++++ b/app/calculator.py
+@@ -1,5 +1,8 @@
+ def add(a, b):
+     return a + b
+
+-def divide(a, b):
+-    return a / b
++def divide(a, b):
++    if b == 0:
++        raise ValueError("division by zero")
++    return a / b
++
+diff --git a/app/utils.py b/app/utils.py
+index 3333333..4444444 100644
+--- a/app/utils.py
++++ b/app/utils.py
+@@ -10,3 +10,7 @@ def slugify(value):
+
+ def trim(value):
+     return value.strip()
++
++def is_blank(value):
++    return value is None or value.strip() == ""
++
