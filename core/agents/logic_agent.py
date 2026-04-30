@@ -21,8 +21,8 @@ from tenacity import (
 from core.agents.base_agent import BaseAgent
 from core.schemas import CodeChange, ReviewIssue, ReviewResult
 
-DEFAULT_MODEL = "claude-haiku-4-5-20251001"
-MAX_OUTPUT_TOKENS = 2048
+DEFAULT_MODEL = "glm-5"
+MAX_OUTPUT_TOKENS = 1024
 
 SYSTEM_PROMPT = """你是一名严格的资深代码审查者，专注于以下方面：
 - 业务逻辑错误

@@ -12,3 +12,4 @@ wheels/
 .env
 .DS_Store
 test1.py
+test_zhipu.py
