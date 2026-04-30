@@ -57,15 +57,45 @@
     不处理生产数据 
     不读取真实密钥内容
 
-## 架构原则 
-- ./core/schemas.py 是唯一的数据契约来源 
-- 所有Agent 必须继承 BaseAgent 
-- Agent 输入统一为 list[CodeChange]
-- Agent 输出统一为 ReviewResult
-- Orchestrator 只负责编排，不修改Review数据 
-- Reporter 只负责展示，不修改Review 数据 
-- DiffParser 只负责解析， 不调用 LLM 
-- 异步优先，Agent 使用 async def review（...）
+## 架构原则(v0.2)
+
+### 数据契约
+- ./core/schemas.py 是唯一的数据契约来源
+- 所有 Agent 必须继承 BaseAgent
+- Agent 输入统一为 list[CodeChange],输出统一为 ReviewResult
+- 异步优先,Agent 使用 async def review(...)
+
+### 模块职责
+- DiffParser 只负责解析,不调用 LLM
+- Agent 只负责单一领域分析,不调用其他 Agent
+- Orchestrator 只负责编排,不修改 Review 数据,不处理 HTTP
+- Aggregator 只负责汇总去重,不调用 LLM
+- Reporter 只负责展示,不修改 Review 数据
+- API 层只负责协议转换(HTTP/SSE),不包含业务逻辑
+- Frontend 不直连 LLM API,只与本项目 API 通信
+
+### 并发与失败处理
+- ParallelOrchestrator 使用 asyncio.gather(return_exceptions=True)
+- 单 Agent 失败不阻塞其他 Agent
+- Agent 失败作为 Exception 透传,由 Aggregator 决定如何展示
+- 多 Agent 共享 LLM 客户端时,用 asyncio.Semaphore 限制总并发,防止触发 API 限流
+
+
+### Prompt 管理
+- 所有 Agent 的 system prompt 集中在 docs/prompts.md 或 core/agents/prompts/ 下
+- 禁止在 Agent 类中硬编码长 prompt
+- Prompt 变更必须有版本号或 git commit 记录
+
+### API 设计
+- POST /review 立即返回 task_id,不阻塞
+- GET /stream/{task_id} 通过 SSE 推送进度
+- 任务状态存内存(v0.2 不持久化),进程重启即清空
+
+### 前后端边界
+- 前端只消费 SSE 事件,不解析业务逻辑
+- 严重级别、排序规则等由后端 Aggregator 决定
+- 前端只做展示和交互
+
 
 ## 禁止事项
 - 禁止引入新依赖，除非先说明理由 
@@ -99,9 +129,28 @@
 
 不要在 ./core/agents 、 ./core/parser  还有 ./core/reporter 里重复定义相似结构
 
-## 测试命令 
-- uv run pytest 
-- uv run python -m core.main --diff tests/fixtures/sample.diff
+## 测试命令(v0.2)
+
+### 单元测试
+- uv run pytest                              # 全部测试
+- uv run pytest tests/test_parallel.py -v    # 并行编排测试
+
+### 后端服务
+- uv run uvicorn api.main:app --reload --port 8000
+
+### 前端开发
+- cd frontend && npm install
+- cd frontend && npm run dev                 # 默认 localhost:5173
+
+### 端到端冒烟
+1. 启动后端:uv run uvicorn api.main:app --port 8000
+2. 启动前端:cd frontend && npm run dev
+3. 浏览器打开 localhost:5173,粘贴 tests/fixtures/sample.diff,点击 Run Review
+4. 验证:5 个 Agent 卡片实时更新 → 报告输出
+
+### API 直接验证(不依赖前端)
+- curl -X POST localhost:8000/review -H "Content-Type: application/json" -d @tests/fixtures/request.json
+- curl -N localhost:8000/stream/{task_id}    # -N 禁用缓冲,看 SSE 流
 
 所有代码改动完成后，至少能通过冒烟测试
 
