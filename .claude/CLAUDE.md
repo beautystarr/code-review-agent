@@ -4,8 +4,8 @@
 
 本项目是一个 多Agent 代码 Review 系统。 
 
-v0.1 目标 : 先验证最小闭环
-
+### 历史实现之v0.1
+- v0.1 目标 : 先验证最小闭环
 - v0.1的产品数据流 
     输入 diff文件 (CLI: python -m core.main --diff <path/to/diff>) 
     -> DiffParser  （读取 diff 文件 ）
@@ -18,6 +18,16 @@ v0.1 目标 : 先验证最小闭环
 
 - 当前阶段只实现一个Agent 
 
+### 当前目标  v0.2
+- v0.2 目标 : 实现 并行编排、多agents、api 与 前端 
+- v0.2的产品数据流
+    HTTP POST /review (diff 文本)
+    → DiffParser
+    → ParallelOrchestrator (asyncio.gather)
+    → 5 Agents 并行
+    → SSE 流式推送进度
+    → Aggregator 汇总
+    → 前端实时渲染
 
 ## 技术栈
 
@@ -27,23 +37,21 @@ v0.1 目标 : 先验证最小闭环
 - Anthropic SDK
 - python-dotenv
 - pytest
+- 任务板中会有补充
 
 ## 当前版本边界
 
-- v0.1 要做 
-    1.从 CLI 接收 diff 文件路径
-    2.解析diff 为结构化 CodeChange 
-    3.串行调用 LogicAgent 
-    4.生成 ReviewResult 
-    5.渲染 Markdown 报告
-    6.输出到stdout，并写入文件
+- v0.2 要做 
+    1.5 个领域 Agent(Logic / Security / Performance / Style / Test)
+    2.ParallelOrchestrator
+    3.FastAPI + SSE
+    4.React 前端
     7.有最小冒烟测试 
 
-- v0.1 不做  
-    不做多 Agent 并行 
-    不做 Web UI
-    不做数据库 
-    不做 GitHub Bot
+- v0.2 不做  
+    数据库持久化
+    用户认证
+    Prompt Cache(v0.3 再做)
     不自动提交代码 
     不自动修改用户仓库 
     不处理生产数据 
@@ -66,7 +74,10 @@ v0.1 目标 : 先验证最小闭环
 - 禁止吞掉异常
 - 禁止在日志、报告、测试中输出API Key、Token、密码
 - 禁止让 LLM 返回结果 绕过 Pydantic 校验 
-- 禁止修改 v0.1 范围外的架构 
+- 禁止修改 v0.2 范围外的架构 
+- 禁止在 Agent 内部直接调用其他 Agent
+- 禁止在 Orchestrator 中处理 HTTP 细节
+- 禁止前端直连 LLM API
 
 ## 代码风格
 - 文件名使用 snake_case
@@ -101,7 +112,7 @@ v0.1 目标 : 先验证最小闭环
 - CLI 主流程可执行
 - pytest 通过 
 - 无密钥泄露
-- 无v0.1范围外改动
+- 无v0.2范围外改动
 - 人类开发者能解释的关键改动
 - 通过类型检查(mypy 或 pyright,不强制但鼓励)
 
