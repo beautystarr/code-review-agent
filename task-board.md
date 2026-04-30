@@ -16,7 +16,7 @@
 
 ---
 
-### TASK-002 [🔴] DiffParser
+### TASK-002 [✅] DiffParser
 - 负责:实例 A | 分支:feat/diff-parser
 - 依赖:TASK-001
 - 产出:
@@ -33,7 +33,7 @@
 
 ---
 
-### TASK-003 [🔴] LogicAgent
+### TASK-003 [✅] LogicAgent
 - 负责:实例 B | 分支:feat/logic-agent
 - 依赖:TASK-001
 - 产出:
