@@ -22,7 +22,7 @@ from core.agents.base_agent import BaseAgent
 from core.agents.prompts import load_prompt
 from core.schemas import CodeChange, ReviewIssue, ReviewResult
 
-DEFAULT_MODEL = "glm-5"
+DEFAULT_MODEL = "glm-4.5"
 MAX_OUTPUT_TOKENS = 1024
 
 
