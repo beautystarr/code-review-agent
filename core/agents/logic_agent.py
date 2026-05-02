@@ -19,33 +19,11 @@ from tenacity import (
 )
 
 from core.agents.base_agent import BaseAgent
+from core.agents.prompts import load_prompt
 from core.schemas import CodeChange, ReviewIssue, ReviewResult
 
 DEFAULT_MODEL = "glm-5"
 MAX_OUTPUT_TOKENS = 1024
-
-SYSTEM_PROMPT = """你是一名严格的资深代码审查者，专注于以下方面：
-- 业务逻辑错误
-- 空指针 / None 解引用
-- 边界条件（off-by-one、空集合、极值）
-- 异常处理（吞异常、误捕获、资源未释放）
-
-只输出一个 JSON 对象，结构必须严格匹配：
-{
-  "issues": [
-    {
-      "severity": "critical" | "warning" | "suggestion",
-      "file": "<文件相对路径>",
-      "line": <整数行号>,
-      "message": "<问题描述，非空>",
-      "suggestion": "<修复建议，非空>"
-    }
-  ]
-}
-
-如果没有发现问题，返回 {"issues": []}。
-不要输出 JSON 之外的任何文本，不要使用 markdown 代码块包裹。
-"""
 
 
 class _LlmResponse(BaseModel):
@@ -128,7 +106,7 @@ class LogicAgent(BaseAgent):
         response = await self._client.messages.create(
             model=self._model,
             max_tokens=MAX_OUTPUT_TOKENS,
-            system=SYSTEM_PROMPT,
+            system=load_prompt(self.name),
             messages=[{"role": "user", "content": user_prompt}],
         )
         chunks: list[str] = []
