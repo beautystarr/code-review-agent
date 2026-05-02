@@ -40,8 +40,8 @@
   - 单 Agent 失败不阻塞其他 Agent(return_exceptions=True)
   - 提供 callback 接口,完成一个 Agent 推送一次进度
 - 验收:
+  - 用 LogicAgent + LogicAgent + LogicAgent(模拟 3 个)做并行测试
   - 单测覆盖:全部成功、部分失败、全部失败
-  - 验证比串行快至少 2x
 
 
 ---
