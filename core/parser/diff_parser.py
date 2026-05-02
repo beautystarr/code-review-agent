@@ -12,6 +12,41 @@ from unidiff import PatchSet
 from core.schemas import CodeChange
 
 
+def parse_diff_text(diff_text: str) -> list[CodeChange]:
+    """
+    Parse a unified diff string into a list of CodeChange records.
+
+    Same semantics as :func:`parse_diff` — pure-deletion hunks are skipped
+    because CodeChange describes the new-state code under review. This
+    string-based entry is what the API layer calls; the file-based
+    :func:`parse_diff` wraps it for the v0.1 CLI.
+    """
+    patch_set = PatchSet(diff_text)
+
+    changes: list[CodeChange] = []
+    for patched_file in patch_set:
+        file_path = patched_file.path
+        for hunk in patched_file:
+            kept_lines = [line for line in hunk if not line.is_removed]
+            if not kept_lines:
+                continue
+
+            start_line = kept_lines[0].target_line_no
+            end_line = kept_lines[-1].target_line_no
+            content = "".join(line.value for line in kept_lines)
+
+            changes.append(
+                CodeChange(
+                    file=file_path,
+                    start_line=start_line,
+                    end_line=end_line,
+                    content=content,
+                )
+            )
+
+    return changes
+
+
 def parse_diff(diff_path: str) -> list[CodeChange]:
     """
     Parse a unified diff file into a list of CodeChange records.
@@ -36,28 +71,4 @@ def parse_diff(diff_path: str) -> list[CodeChange]:
     if not path.is_file():
         raise FileNotFoundError(f"diff file not found: {diff_path}")
 
-    text = path.read_text(encoding="utf-8")
-    patch_set = PatchSet(text)
-
-    changes: list[CodeChange] = []
-    for patched_file in patch_set:
-        file_path = patched_file.path
-        for hunk in patched_file:
-            kept_lines = [line for line in hunk if not line.is_removed]
-            if not kept_lines:
-                continue
-
-            start_line = kept_lines[0].target_line_no
-            end_line = kept_lines[-1].target_line_no
-            content = "".join(line.value for line in kept_lines)
-
-            changes.append(
-                CodeChange(
-                    file=file_path,
-                    start_line=start_line,
-                    end_line=end_line,
-                    content=content,
-                )
-            )
-
-    return changes
+    return parse_diff_text(path.read_text(encoding="utf-8"))
