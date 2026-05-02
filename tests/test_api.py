@@ -11,6 +11,7 @@ import asyncio
 import json
 from typing import Iterator, Optional
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -287,6 +288,28 @@ def test_stream_reports_failed_agent_without_blocking_peers(
 
     assert len(complete) == 1
     assert complete[0]["data"]["failed_agents"] == ["security"]
+
+
+def test_post_review_via_httpx_async_client() -> None:
+    """Acceptance criteria literally calls for ``pytest + httpx``. Drive
+    the ASGI app with httpx.AsyncClient (no TestClient layer) so the
+    requirement is satisfied unambiguously."""
+    app.dependency_overrides[get_agent_factory] = lambda: _basic_factory
+
+    async def _drive() -> dict[str, object]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as ac:
+            r = await ac.post(
+                "/review",
+                json={"diff": SAMPLE_DIFF, "agents": ["logic"]},
+            )
+            assert r.status_code == 200
+            return r.json()
+
+    body = asyncio.run(_drive())
+    assert "task_id" in body and isinstance(body["task_id"], str)
 
 
 def test_stream_replays_history_for_late_subscribers(

@@ -26,13 +26,18 @@ def _to_sse(event: ProgressEvent | CompleteEvent) -> ServerSentEvent:
 
 
 async def _event_stream(state: TaskState) -> AsyncIterator[ServerSentEvent]:
-    # Replay any events the producer emitted before the client connected.
-    # progress_history covers the running/completed markers; if the run
-    # already finished, also surface the cached CompleteEvent.
-    for cached in state.progress_history:
-        yield _to_sse(cached)
-    if state.finished and state.final is not None:
-        yield _to_sse(state.final)
+    # Two paths:
+    # 1. Run already finished before the client connected — replay the
+    #    cached history (progress_history + final) and we're done.
+    # 2. Run is still in flight — just drain the queue; the producer
+    #    pushes events as they happen.
+    # Mixing the two would double-emit, because queued events are also
+    # appended to progress_history at production time.
+    if state.finished:
+        for cached in state.progress_history:
+            yield _to_sse(cached)
+        if state.final is not None:
+            yield _to_sse(state.final)
         return
 
     while True:
