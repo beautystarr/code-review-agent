@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentBoard, type AgentRuntimeState } from "./components/AgentBoard";
-import { CodeInput } from "./components/CodeInput";
+import { CodeInput, type InputMode } from "./components/CodeInput";
 import { ReportView } from "./components/ReportView";
 import {
   ALL_AGENTS,
@@ -8,6 +8,7 @@ import {
   type CompleteEvent,
   type ProgressEvent,
   type ReviewIssue,
+  type ReviewRequest,
   postReview,
   subscribeStream,
 } from "./lib/api";
@@ -40,7 +41,9 @@ function freshAgentStates(): Record<string, AgentRuntimeState> {
 }
 
 export default function App() {
+  const [inputMode, setInputMode] = useState<InputMode>("diff");
   const [diff, setDiff] = useState<string>(SAMPLE);
+  const [prUrl, setPrUrl] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [agentStates, setAgentStates] = useState<
@@ -98,10 +101,12 @@ export default function App() {
     closerRef.current = null;
 
     try {
-      const { task_id } = await postReview({
-        diff,
-        agents: SELECTED_AGENTS,
-      });
+      const body: ReviewRequest =
+        inputMode === "diff"
+          ? { diff, agents: SELECTED_AGENTS }
+          : { github_pr_url: prUrl.trim(), agents: SELECTED_AGENTS };
+
+      const { task_id } = await postReview(body);
       closerRef.current = subscribeStream(task_id, {
         onProgress: handleProgress,
         onComplete: handleComplete,
@@ -111,14 +116,22 @@ export default function App() {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
-  }, [diff, handleProgress, handleComplete, handleStreamError]);
+  }, [
+    inputMode,
+    diff,
+    prUrl,
+    handleProgress,
+    handleComplete,
+    handleStreamError,
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 px-6 py-4">
         <h1 className="text-lg font-semibold">Code Review MAS</h1>
         <p className="text-xs text-slate-400">
-          Multi-agent code review · v0.2 · 5 agents in parallel via SSE
+          Multi-agent code review · v0.3 · diff text or GitHub PR URL · 5 agents
+          in parallel via SSE
         </p>
       </header>
 
@@ -126,8 +139,12 @@ export default function App() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <CodeInput
+              inputMode={inputMode}
+              onInputModeChange={setInputMode}
               diff={diff}
               onDiffChange={setDiff}
+              prUrl={prUrl}
+              onPrUrlChange={setPrUrl}
               onSubmit={onSubmit}
               busy={busy}
               error={error}

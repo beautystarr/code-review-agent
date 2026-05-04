@@ -42,7 +42,10 @@ export interface CompleteEvent {
 }
 
 export interface ReviewRequest {
-  diff: string;
+  /** Unified diff text. Mutually exclusive with github_pr_url. */
+  diff?: string;
+  /** Public GitHub PR URL. Mutually exclusive with diff. */
+  github_pr_url?: string;
   agents?: AgentName[];
 }
 
