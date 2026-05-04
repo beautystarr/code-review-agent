@@ -18,7 +18,7 @@
 
 - 当前阶段只实现一个Agent 
 
-### 当前目标  v0.2
+### 历史实现之v0.2
 - v0.2 目标 : 实现 并行编排、多agents、api 与 前端 
 - v0.2的产品数据流
     HTTP POST /review (diff 文本)
@@ -29,6 +29,13 @@
     → Aggregator 汇总
     → 前端实时渲染
 
+### 当前目标  v0.3
+- v0.3 目标 : 验证工程深度,产出可量化数据
+- v0.3 的产品数据流(增量,主流程不变)
+    用户可输入 GitHub PR URL(后端自动拉取 .diff)
+         + 主流程同 v0.2
+- v0.3增加跑Eval旁路 :批量样本 → benchmark/quality_eval 脚本独立运行
+
 ## 技术栈
 
 - Python 3.11+
@@ -37,21 +44,23 @@
 - Anthropic SDK
 - python-dotenv
 - pytest
+- httpx(GitHub API 调用)
+- locust(压测)
+- numpy(百分位数计算)
 - 任务板中会有补充
 
 ## 当前版本边界
 
-- v0.2 要做 
-    1.5 个领域 Agent(Logic / Security / Performance / Style / Test)
-    2.ParallelOrchestrator
-    3.FastAPI + SSE
-    4.React 前端
-    7.有最小冒烟测试 
+- v0.3 要做 
+    1. GitHub PR URL 输入(github_parser)
+    2. Benchmark 脚本(eval/benchmark.py)
+    3. Locust 压测(eval/locustfile.py)
+    4. Bug Recall 评估(eval/quality_eval.py + 30 个标注样本)
+    5. 完整压测报告(docs/performance-report.md)
 
-- v0.2 不做  
+- v0.3 不做  
     数据库持久化
     用户认证
-    Prompt Cache(v0.3 再做)
     不自动提交代码 
     不自动修改用户仓库 
     不处理生产数据 
@@ -66,13 +75,16 @@
 - 异步优先,Agent 使用 async def review(...)
 
 ### 模块职责
-- DiffParser 只负责解析,不调用 LLM
+- DiffParser / GitHubParser只负责解析,不调用 LLM
+- GitHubParser 只负责 PR URL → diff 文本,不修改 diff 内容
 - Agent 只负责单一领域分析,不调用其他 Agent
 - Orchestrator 只负责编排,不修改 Review 数据,不处理 HTTP
 - Aggregator 只负责汇总去重,不调用 LLM
 - Reporter 只负责展示,不修改 Review 数据
 - API 层只负责协议转换(HTTP/SSE),不包含业务逻辑
 - Frontend 不直连 LLM API,只与本项目 API 通信
+- Eval 模块只用于评估,不影响生产代码路径
+
 
 ### 并发与失败处理
 - ParallelOrchestrator 使用 asyncio.gather(return_exceptions=True)
@@ -108,6 +120,8 @@
 - 禁止在 Agent 内部直接调用其他 Agent
 - 禁止在 Orchestrator 中处理 HTTP 细节
 - 禁止前端直连 LLM API
+- 禁止 eval 脚本污染业务代码路径(eval 是只读消费方)
+- 禁止在 README 中夸大压测数据,所有数字必须有 eval/results/ 中的原始日志佐证
 
 ## 代码风格
 - 文件名使用 snake_case
@@ -164,6 +178,7 @@
 - 无v0.2范围外改动
 - 人类开发者能解释的关键改动
 - 通过类型检查(mypy 或 pyright,不强制但鼓励)
+- eval 任务的产出必须包含原始数据(JSON / CSV)+ 解读说明
 
 
 ## 遇到不确定时
@@ -179,3 +194,16 @@
 ## Git权限
 - 开发时 Agent(Claude Code 实例本身)允许 uv / pytest / git commit, 但禁止 git push / git reset --hard
 
+
+## Eval 模块边界
+- eval/ 目录的所有脚本是独立运行单元
+- eval 调用业务模块(orchestrator、parser),但业务模块不依赖 eval
+- eval 产出的数据写入 eval/results/,不影响主流程
+- eval 跑 benchmark 时使用便宜模型(haiku 等),节省成本
+- eval/samples/ 中的 ground_truth.json 是评估的事实来源,不可修改
+
+
+## 评估与压测(v0.3 新增)
+- uv run python eval/benchmark.py          # 串行 vs 并行 benchmark
+- uv run python eval/quality_eval.py       # Bug Recall 评估
+- uv run locust -f eval/locustfile.py --host http://localhost:8000
