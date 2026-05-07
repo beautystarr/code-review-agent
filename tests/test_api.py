@@ -19,7 +19,7 @@ from api.agents_factory import get_agent_factory
 from api.main import app
 from api.store import get_store
 from core.agents.base_agent import BaseAgent
-from core.schemas import CodeChange, ReviewIssue, ReviewResult
+from core.schemas import CodeChange, ReviewContext, ReviewIssue, ReviewResult
 
 SAMPLE_DIFF = """\
 diff --git a/app/calc.py b/app/calc.py
@@ -60,7 +60,11 @@ class FakeAgent(BaseAgent):
         self._raise = raise_exc
         self._delay = delay
 
-    async def review(self, changes: list[CodeChange]) -> ReviewResult:
+    async def review(
+        self,
+        changes: list[CodeChange],
+        context: Optional[ReviewContext] = None,
+    ) -> ReviewResult:
         if self._delay:
             await asyncio.sleep(self._delay)
         if self._raise is not None:

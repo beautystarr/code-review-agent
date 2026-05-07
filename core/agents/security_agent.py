@@ -20,8 +20,9 @@ from tenacity import (
 )
 
 from core.agents.base_agent import BaseAgent
+from core.agents.context_format import format_user_prompt
 from core.agents.prompts import load_prompt
-from core.schemas import CodeChange, ReviewIssue, ReviewResult
+from core.schemas import CodeChange, ReviewContext, ReviewIssue, ReviewResult
 
 DEFAULT_MODEL = "glm-4.5"
 MAX_OUTPUT_TOKENS = 1024
@@ -29,16 +30,6 @@ MAX_OUTPUT_TOKENS = 1024
 
 class _LlmResponse(BaseModel):
     issues: list[ReviewIssue]
-
-
-def _format_changes(changes: list[CodeChange]) -> str:
-    blocks: list[str] = []
-    for c in changes:
-        blocks.append(
-            f"### {c.file} (lines {c.start_line}-{c.end_line})\n"
-            f"```\n{c.content}\n```"
-        )
-    return "\n\n".join(blocks)
 
 
 def _strip_code_fence(text: str) -> str:
@@ -66,12 +57,16 @@ class SecurityAgent(BaseAgent):
         self._client = client if client is not None else AsyncAnthropic()
         self._model = model
 
-    async def review(self, changes: list[CodeChange]) -> ReviewResult:
+    async def review(
+        self,
+        changes: list[CodeChange],
+        context: Optional[ReviewContext] = None,
+    ) -> ReviewResult:
         start = time.perf_counter()
         if not changes:
             return ReviewResult(agent_name=self.name, issues=[], duration_ms=0)
 
-        raw_text = await self._call_llm(_format_changes(changes))
+        raw_text = await self._call_llm(format_user_prompt(changes, context))
         json_text = _strip_code_fence(raw_text)
 
         try:

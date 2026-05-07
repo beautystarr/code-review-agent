@@ -14,7 +14,7 @@ import logging
 from typing import Awaitable, Callable, Optional, Union
 
 from core.agents.base_agent import BaseAgent
-from core.schemas import CodeChange, ReviewResult
+from core.schemas import CodeChange, ReviewContext, ReviewResult
 
 logger = logging.getLogger(__name__)
 
@@ -55,21 +55,31 @@ class ParallelOrchestrator:
             else None
         )
 
-    async def run(self, changes: list[CodeChange]) -> list[AgentOutcome]:
+    async def run(
+        self,
+        changes: list[CodeChange],
+        context: Optional[ReviewContext] = None,
+    ) -> list[AgentOutcome]:
         """并行运行所有 Agent, 顺序与 self.agents 一致。
 
         失败的 Agent 在返回列表中以异常对象形式出现 (不会 raise)。
+
+        v0.4: ``context`` 透传给每个 Agent 的 ``review(changes, context)`` 调用。
+        ``context=None`` 时行为等价于 v0.2 (DoD: use_rag=False 行为不变)。
         """
-        tasks = [self._run_one(agent, changes) for agent in self.agents]
+        tasks = [self._run_one(agent, changes, context) for agent in self.agents]
         return await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _run_one(
-        self, agent: BaseAgent, changes: list[CodeChange]
+        self,
+        agent: BaseAgent,
+        changes: list[CodeChange],
+        context: Optional[ReviewContext],
     ) -> ReviewResult:
         async def _do() -> ReviewResult:
             logger.info(f"Running agent: {agent.name}")
             try:
-                result = await agent.review(changes)
+                result = await agent.review(changes, context)
             except Exception as exc:
                 logger.warning(f"Agent {agent.name} failed: {exc!r}")
                 await self._notify(agent.name, exc)

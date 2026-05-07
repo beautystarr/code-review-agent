@@ -17,6 +17,7 @@ const AGENT_LABELS: Record<AgentName, string> = {
   performance: "Performance",
   style: "Style",
   test: "Test",
+  impact: "Impact",
 };
 
 const STATUS_LABEL: Record<AgentUiStatus, string> = {

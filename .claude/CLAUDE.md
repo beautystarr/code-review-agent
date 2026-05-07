@@ -29,61 +29,74 @@
     → Aggregator 汇总
     → 前端实时渲染
 
-### 当前目标  v0.3
-- v0.3 目标 : 验证工程深度,产出可量化数据
+### 历史实现之v0.3
+- v0.3 目标 : 验证工程深度
 - v0.3 的产品数据流(增量,主流程不变)
-    用户可输入 GitHub PR URL(后端自动拉取 .diff)
-         + 主流程同 v0.2
-- v0.3增加跑Eval旁路 :批量样本 → benchmark/quality_eval 脚本独立运行
+    用户可输入 GitHub PR URL(后端自动拉取 .diff) + 主流程同 v0.2
+
+### 当前目标 v0.4
+- v0.4 目标 : 接入 RAG，提升 Review 上下文深度，增加调用链破坏性分析
+- v0.4 的产品数据流
+    diff + commit_message
+    → CodeChange[]
+    → ContextEnricher（Milvus Hybrid Search：BM25 + Dense，RRF 重排）
+    → ReviewContext（changes + retrieved_chunks + commit_message）
+    → ParallelOrchestrator → 6 Agents（含新增 ImpactAgent）
+    → ReviewResult[] → Aggregator → Report
 
 ## 技术栈
 
 - Python 3.11+
-- uv 
-- Pydantic 
+- uv
+- Pydantic
 - Anthropic SDK
 - python-dotenv
 - pytest
-- httpx(GitHub API 调用)
-- locust(压测)
-- numpy(百分位数计算)
-- 任务板中会有补充
+- httpx（GitHub API 调用）
+- pymilvus>=2.5（Milvus Lite + BM25 + Hybrid Search）
+- tree-sitter + 语言 grammar 包（多语言 AST 切块：Python / JS / TS / Go）
+- 向量化模型 SDK（智谱 embedding-3 ）
 
 ## 当前版本边界
 
-- v0.3 要做 
-    1. GitHub PR URL 输入(github_parser)
-    2. Benchmark 脚本(eval/benchmark.py)
-    3. Locust 压测(eval/locustfile.py)
-    4. Bug Recall 评估(eval/quality_eval.py + 30 个标注样本)
-    5. 完整压测报告(docs/performance-report.md)
+- v0.4 要做
+    1. rag/ 模块（Indexer、Retriever、Embedder、CodeChunker）
+    2. core/context/enricher.py（ContextEnricher）
+    3. core/schemas.py 追加 CodeChunkContext、ReviewContext
+    4. Agent Prompt 注入（ReviewContext 透传）
+    5. ImpactAgent（调用链破坏性分析）
+    6. API 新增 commit_message、repo_index_id、use_rag 字段
+    7. POST /index 端点（异步建索引）
+    8. 前端：commit message 输入框、RAG 开关、ImpactAgent 卡片
 
-- v0.3 不做  
+- v0.4 不做
     数据库持久化
     用户认证
-    不自动提交代码 
-    不自动修改用户仓库 
-    不处理生产数据 
+    不自动提交代码
+    不自动修改用户仓库
+    不处理生产数据
     不读取真实密钥内容
 
-## 架构原则(v0.2)
+## 架构原则
 
 ### 数据契约
 - ./core/schemas.py 是唯一的数据契约来源
 - 所有 Agent 必须继承 BaseAgent
-- Agent 输入统一为 list[CodeChange],输出统一为 ReviewResult
-- 异步优先,Agent 使用 async def review(...)
+- Agent 输入统一为 list[CodeChange]，可选接收 ReviewContext；输出统一为 ReviewResult
+- 异步优先，Agent 使用 async def review(...)
 
 ### 模块职责
-- DiffParser / GitHubParser只负责解析,不调用 LLM
-- GitHubParser 只负责 PR URL → diff 文本,不修改 diff 内容
-- Agent 只负责单一领域分析,不调用其他 Agent
-- Orchestrator 只负责编排,不修改 Review 数据,不处理 HTTP
-- Aggregator 只负责汇总去重,不调用 LLM
-- Reporter 只负责展示,不修改 Review 数据
-- API 层只负责协议转换(HTTP/SSE),不包含业务逻辑
-- Frontend 不直连 LLM API,只与本项目 API 通信
-- Eval 模块只用于评估,不影响生产代码路径
+- DiffParser / GitHubParser 只负责解析，不调用 LLM
+- GitHubParser 只负责 PR URL → diff 文本，不修改 diff 内容
+- ContextEnricher 只负责 RAG 检索，不修改 diff 内容，不调用 LLM
+- Indexer 只负责离线建索引，不影响主流程
+- Retriever 只负责检索，不修改返回结果
+- Agent 只负责单一领域分析，不调用其他 Agent
+- Orchestrator 只负责编排，不修改 Review 数据，不处理 HTTP
+- Aggregator 只负责汇总去重，不调用 LLM
+- Reporter 只负责展示，不修改 Review 数据
+- API 层只负责协议转换（HTTP/SSE），不包含业务逻辑
+- Frontend 不直连 LLM API，只与本项目 API 通信
 
 
 ### 并发与失败处理
@@ -110,18 +123,17 @@
 
 
 ## 禁止事项
-- 禁止引入新依赖，除非先说明理由 
+- 禁止引入新依赖，除非先说明理由
 - 禁止编造不存在的 SDK API
-- 禁止 删除测试来绕过失败
+- 禁止删除测试来绕过失败
 - 禁止吞掉异常
-- 禁止在日志、报告、测试中输出API Key、Token、密码
-- 禁止让 LLM 返回结果 绕过 Pydantic 校验 
-- 禁止修改 v0.2 范围外的架构 
+- 禁止在日志、报告、测试中输出 API Key、Token、密码
+- 禁止让 LLM 返回结果绕过 Pydantic 校验
 - 禁止在 Agent 内部直接调用其他 Agent
 - 禁止在 Orchestrator 中处理 HTTP 细节
 - 禁止前端直连 LLM API
-- 禁止 eval 脚本污染业务代码路径(eval 是只读消费方)
-- 禁止在 README 中夸大压测数据,所有数字必须有 eval/results/ 中的原始日志佐证
+- 禁止 ContextEnricher / Indexer / Retriever 调用 LLM
+- 禁止 RAG 检索失败时阻塞主流程（必须有降级路径）
 
 ## 代码风格
 - 文件名使用 snake_case
@@ -135,19 +147,24 @@
 
 ## 核心数据模型
 
-- 核心数据模型定义在 ./core/schemas.py
-- 当前核心模型
-    1.core.schemas.CodeChange
-    2.core.schemas.ReviewIssue
-    3.core.schemas.ReviewResult
+核心数据模型定义在 ./core/schemas.py，不要在其他模块重复定义相似结构。
 
-不要在 ./core/agents 、 ./core/parser  还有 ./core/reporter 里重复定义相似结构
+- `CodeChange` — diff 变更块
+- `ReviewIssue` — 单条 Review 问题
+- `ReviewResult` — 单个 Agent 的产出
+- `CodeChunkContext` — RAG 检索到的代码片段（v0.4 新增）
+- `ReviewContext` — 增强后的输入容器：changes + retrieved_chunks + commit_message（v0.4 新增）
 
-## 测试命令(v0.2)
+## 测试命令
 
 ### 单元测试
 - uv run pytest                              # 全部测试
 - uv run pytest tests/test_parallel.py -v    # 并行编排测试
+- uv run pytest tests/test_rag_indexer.py -v # RAG 索引测试（v0.4）
+- uv run pytest tests/test_enricher.py -v    # ContextEnricher 测试（v0.4）
+
+### RAG 索引（v0.4）
+- uv run python -m rag.indexer --repo <path/to/repo>
 
 ### 后端服务
 - uv run uvicorn api.main:app --reload --port 8000
@@ -157,28 +174,28 @@
 - cd frontend && npm run dev                 # 默认 localhost:5173
 
 ### 端到端冒烟
-1. 启动后端:uv run uvicorn api.main:app --port 8000
-2. 启动前端:cd frontend && npm run dev
-3. 浏览器打开 localhost:5173,粘贴 tests/fixtures/sample.diff,点击 Run Review
-4. 验证:5 个 Agent 卡片实时更新 → 报告输出
+1. 启动后端：uv run uvicorn api.main:app --port 8000
+2. 启动前端：cd frontend && npm run dev
+3. 浏览器打开 localhost:5173，粘贴 tests/fixtures/sample.diff，点击 Run Review
+4. 验证：6 个 Agent 卡片实时更新（含 ImpactAgent）→ 报告输出
 
-### API 直接验证(不依赖前端)
+### API 直接验证
 - curl -X POST localhost:8000/review -H "Content-Type: application/json" -d @tests/fixtures/request.json
-- curl -N localhost:8000/stream/{task_id}    # -N 禁用缓冲,看 SSE 流
+- curl -N localhost:8000/stream/{task_id}
 
 所有代码改动完成后，至少能通过冒烟测试
 
 ## Definition of Done
-一个任务完成必须满足 
+一个任务完成必须满足
 - 代码能运行
-- 数据结构 通过Pydantic 校验
+- 数据结构通过 Pydantic 校验
 - CLI 主流程可执行
-- pytest 通过 
+- pytest 通过
 - 无密钥泄露
-- 无v0.2范围外改动
+- 无超出当前任务边界的改动
 - 人类开发者能解释的关键改动
-- 通过类型检查(mypy 或 pyright,不强制但鼓励)
-- eval 任务的产出必须包含原始数据(JSON / CSV)+ 解读说明
+- 通过类型检查（mypy 或 pyright，不强制但鼓励）
+- RAG 相关任务：use_rag=False 时行为与 v0.2 完全一致
 
 
 ## 遇到不确定时
@@ -195,15 +212,8 @@
 - 开发时 Agent(Claude Code 实例本身)允许 uv / pytest / git commit, 但禁止 git push / git reset --hard
 
 
-## Eval 模块边界
-- eval/ 目录的所有脚本是独立运行单元
-- eval 调用业务模块(orchestrator、parser),但业务模块不依赖 eval
-- eval 产出的数据写入 eval/results/,不影响主流程
-- eval 跑 benchmark 时使用便宜模型(haiku 等),节省成本
-- eval/samples/ 中的 ground_truth.json 是评估的事实来源,不可修改
-
-
-## 评估与压测(v0.3 新增)
-- uv run python eval/benchmark.py          # 串行 vs 并行 benchmark
-- uv run python eval/quality_eval.py       # Bug Recall 评估
-- uv run locust -f eval/locustfile.py --host http://localhost:8000
+## RAG 模块边界（v0.4 新增）
+- rag/ 是独立模块，只被 core/context/enricher.py 调用
+- Indexer 是离线工具，不在请求链路中运行
+- Retriever 检索失败必须静默降级，不抛出异常到主流程
+- Milvus 连接配置通过 .env 注入，不硬编码

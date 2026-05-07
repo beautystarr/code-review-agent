@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Callable
 
 from core.agents.base_agent import BaseAgent
+from core.agents.impact_agent import ImpactAgent
 from core.agents.logic_agent import LogicAgent
 from core.agents.performance_agent import PerformanceAgent
 from core.agents.security_agent import SecurityAgent
@@ -23,6 +24,7 @@ _REGISTRY: dict[str, type[BaseAgent]] = {
     "performance": PerformanceAgent,
     "style": StyleAgent,
     "test": TestAgent,
+    "impact": ImpactAgent,
 }
 
 

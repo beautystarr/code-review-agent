@@ -11,6 +11,7 @@ export const ALL_AGENTS = [
   "performance",
   "style",
   "test",
+  "impact",
 ] as const;
 
 export type AgentName = (typeof ALL_AGENTS)[number];
@@ -47,10 +48,41 @@ export interface ReviewRequest {
   /** Public GitHub PR URL. Mutually exclusive with diff. */
   github_pr_url?: string;
   agents?: AgentName[];
+  /** Optional commit message; injected into Agent prompts (v0.4). */
+  commit_message?: string;
+  /** Milvus collection name from POST /index. Required when use_rag=true. */
+  repo_index_id?: string;
+  /** When true, the backend builds a ReviewContext from repo_index_id. */
+  use_rag?: boolean;
 }
 
 export interface ReviewResponse {
   task_id: string;
+  /** True when retrieval actually returned chunks (v0.4). */
+  rag_active?: boolean;
+}
+
+export type IndexJobStatus = "pending" | "running" | "completed" | "failed";
+
+export interface IndexRequest {
+  repo_path: string;
+  collection_name?: string;
+}
+
+export interface IndexResponse {
+  index_id: string;
+  collection_name: string;
+  status: IndexJobStatus;
+}
+
+export interface IndexStatusResponse {
+  index_id: string;
+  collection_name: string;
+  status: IndexJobStatus;
+  files_scanned: number;
+  files_chunked: number;
+  chunks_indexed: number;
+  error?: string | null;
 }
 
 // Same-origin in dev (Vite proxy → :8000) and in prod (served behind
@@ -68,6 +100,34 @@ export async function postReview(req: ReviewRequest): Promise<ReviewResponse> {
     throw new Error(`POST /review ${resp.status}: ${detail || resp.statusText}`);
   }
   return (await resp.json()) as ReviewResponse;
+}
+
+export async function postIndex(req: IndexRequest): Promise<IndexResponse> {
+  const resp = await fetch(`${API_BASE}/index`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(`POST /index ${resp.status}: ${detail || resp.statusText}`);
+  }
+  return (await resp.json()) as IndexResponse;
+}
+
+export async function getIndexStatus(
+  indexId: string,
+): Promise<IndexStatusResponse> {
+  const resp = await fetch(
+    `${API_BASE}/index/${encodeURIComponent(indexId)}/status`,
+  );
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(
+      `GET /index/${indexId}/status ${resp.status}: ${detail || resp.statusText}`,
+    );
+  }
+  return (await resp.json()) as IndexStatusResponse;
 }
 
 export interface StreamHandlers {

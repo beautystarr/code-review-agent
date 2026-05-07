@@ -15,7 +15,9 @@ from core.schemas import ReviewIssue
 
 # Names of the agents the API exposes. Keep aligned with the
 # concrete BaseAgent.name values in core/agents/*.
-AgentName = Literal["logic", "security", "performance", "style", "test"]
+AgentName = Literal[
+    "logic", "security", "performance", "style", "test", "impact"
+]
 
 ALL_AGENTS: tuple[AgentName, ...] = (
     "logic",
@@ -23,9 +25,11 @@ ALL_AGENTS: tuple[AgentName, ...] = (
     "performance",
     "style",
     "test",
+    "impact",
 )
 
 ProgressStatus = Literal["running", "completed", "failed"]
+IndexJobStatus = Literal["pending", "running", "completed", "failed"]
 
 
 class ReviewRequest(BaseModel):
@@ -54,7 +58,26 @@ class ReviewRequest(BaseModel):
     )
     agents: list[AgentName] = Field(
         default_factory=lambda: list(ALL_AGENTS),
-        description="Subset of agents to run. Defaults to all 5.",
+        description="Subset of agents to run. Defaults to all 6.",
+    )
+    # v0.4 RAG additions — all optional, all default to v0.2 behaviour.
+    commit_message: str = Field(
+        default="",
+        description="Optional commit message; injected into Agent prompts.",
+    )
+    repo_index_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "Milvus collection name returned by POST /index. Required when "
+            "use_rag=True."
+        ),
+    )
+    use_rag: bool = Field(
+        default=False,
+        description=(
+            "When true, the orchestrator builds a ReviewContext from the "
+            "given repo_index_id; when false, behaviour matches v0.2 exactly."
+        ),
     )
 
     @model_validator(mode="after")
@@ -63,13 +86,55 @@ class ReviewRequest(BaseModel):
             raise ValueError(
                 "exactly one of 'diff' or 'github_pr_url' is required"
             )
+        if self.use_rag and not self.repo_index_id:
+            raise ValueError(
+                "use_rag=True requires repo_index_id "
+                "(create one with POST /index)"
+            )
         return self
+
+
+class IndexRequest(BaseModel):
+    """POST /index body — async build of a RAG index for a local repo path."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_path: str = Field(
+        ...,
+        min_length=1,
+        description="Absolute or relative local path to the repository to index.",
+    )
+    collection_name: Optional[str] = Field(
+        default=None,
+        description="Override the auto-derived Milvus collection name.",
+    )
+
+
+class IndexResponse(BaseModel):
+    """POST /index response — handle for the build job."""
+
+    index_id: str
+    collection_name: str
+    status: IndexJobStatus
+
+
+class IndexStatusResponse(BaseModel):
+    """GET /index/{index_id}/status response."""
+
+    index_id: str
+    collection_name: str
+    status: IndexJobStatus
+    files_scanned: int = 0
+    files_chunked: int = 0
+    chunks_indexed: int = 0
+    error: Optional[str] = None
 
 
 class ReviewResponse(BaseModel):
     """POST /review response."""
 
     task_id: str
+    rag_active: bool = False
 
 
 class ProgressEvent(BaseModel):

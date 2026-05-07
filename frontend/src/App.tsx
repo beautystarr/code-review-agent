@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentBoard, type AgentRuntimeState } from "./components/AgentBoard";
 import { CodeInput, type InputMode } from "./components/CodeInput";
+import { ContextPanel } from "./components/ContextPanel";
 import { ReportView } from "./components/ReportView";
 import {
   ALL_AGENTS,
@@ -44,6 +45,10 @@ export default function App() {
   const [inputMode, setInputMode] = useState<InputMode>("diff");
   const [diff, setDiff] = useState<string>(SAMPLE);
   const [prUrl, setPrUrl] = useState<string>("");
+  const [commitMessage, setCommitMessage] = useState<string>("");
+  const [useRag, setUseRag] = useState<boolean>(false);
+  const [repoIndexId, setRepoIndexId] = useState<string>("");
+  const [ragActive, setRagActive] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [agentStates, setAgentStates] = useState<
@@ -94,6 +99,7 @@ export default function App() {
     setIssues(null);
     setFullReport(null);
     setFailedAgents([]);
+    setRagActive(null);
     setAgentStates(freshAgentStates());
     setBusy(true);
 
@@ -101,13 +107,28 @@ export default function App() {
     closerRef.current = null;
 
     try {
+      const base: ReviewRequest = { agents: SELECTED_AGENTS };
+      if (commitMessage.trim()) {
+        base.commit_message = commitMessage;
+      }
+      if (useRag) {
+        const id = repoIndexId.trim();
+        if (!id) {
+          throw new Error(
+            "RAG is on but repo_index_id is empty. Build an index first via POST /index.",
+          );
+        }
+        base.use_rag = true;
+        base.repo_index_id = id;
+      }
       const body: ReviewRequest =
         inputMode === "diff"
-          ? { diff, agents: SELECTED_AGENTS }
-          : { github_pr_url: prUrl.trim(), agents: SELECTED_AGENTS };
+          ? { ...base, diff }
+          : { ...base, github_pr_url: prUrl.trim() };
 
-      const { task_id } = await postReview(body);
-      closerRef.current = subscribeStream(task_id, {
+      const resp = await postReview(body);
+      setRagActive(resp.rag_active ?? null);
+      closerRef.current = subscribeStream(resp.task_id, {
         onProgress: handleProgress,
         onComplete: handleComplete,
         onError: handleStreamError,
@@ -120,6 +141,9 @@ export default function App() {
     inputMode,
     diff,
     prUrl,
+    commitMessage,
+    useRag,
+    repoIndexId,
     handleProgress,
     handleComplete,
     handleStreamError,
@@ -130,8 +154,8 @@ export default function App() {
       <header className="border-b border-slate-800 px-6 py-4">
         <h1 className="text-lg font-semibold">Code Review MAS</h1>
         <p className="text-xs text-slate-400">
-          Multi-agent code review · v0.3 · diff text or GitHub PR URL · 5 agents
-          in parallel via SSE
+          Multi-agent code review · v0.4 · diff / PR URL · 6 agents in parallel ·
+          optional RAG context via Milvus
         </p>
       </header>
 
@@ -150,8 +174,18 @@ export default function App() {
               error={error}
             />
           </div>
-          <div>
+          <div className="flex flex-col gap-4">
             <AgentBoard agents={SELECTED_AGENTS} states={agentStates} />
+            <ContextPanel
+              commitMessage={commitMessage}
+              onCommitMessageChange={setCommitMessage}
+              useRag={useRag}
+              onUseRagChange={setUseRag}
+              repoIndexId={repoIndexId}
+              onRepoIndexIdChange={setRepoIndexId}
+              ragActive={ragActive}
+              busy={busy}
+            />
           </div>
         </div>
 

@@ -5,6 +5,10 @@ and pushes SSE events into the task's queue.
 Per CLAUDE.md the API layer must not contain business logic — this
 module only adapts orchestrator outputs into wire events. Aggregation
 and report rendering are delegated to the existing core modules.
+
+v0.4: when ``context`` is supplied the orchestrator enriches every
+agent's prompt with retrieved chunks + commit_message; when None the
+behaviour is byte-for-byte identical to v0.2.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from core.agents.aggregator import aggregate
 from core.agents.base_agent import BaseAgent
 from core.orchestrator.parallel import ParallelOrchestrator
 from core.reporter.markdown_builder import build_markdown_report
-from core.schemas import CodeChange, ReviewResult
+from core.schemas import CodeChange, ReviewContext, ReviewResult
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,7 @@ async def run_review(
     agents: list[BaseAgent],
     changes: list[CodeChange],
     max_concurrency: Optional[int] = None,
+    context: Optional[ReviewContext] = None,
 ) -> None:
     """Drive a single review task to completion and emit SSE events.
 
@@ -80,7 +85,7 @@ async def run_review(
     )
 
     try:
-        results = await orch.run(changes)
+        results = await orch.run(changes, context=context)
     except Exception as exc:
         logger.exception("orchestrator crashed for task %s", state.task_id)
         complete = CompleteEvent(
@@ -117,6 +122,7 @@ def schedule_review(
     agents: list[BaseAgent],
     changes: list[CodeChange],
     max_concurrency: Optional[int] = None,
+    context: Optional[ReviewContext] = None,
 ) -> "asyncio.Task[None]":
     """Schedule run_review on the running event loop and return the task.
 
@@ -124,7 +130,7 @@ def schedule_review(
     attach a done-callback that simply logs unexpected exceptions.
     """
     task = asyncio.create_task(
-        run_review(state, agents, changes, max_concurrency)
+        run_review(state, agents, changes, max_concurrency, context)
     )
 
     def _log_done(t: "asyncio.Task[None]") -> None:

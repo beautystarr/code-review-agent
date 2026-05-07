@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import review, stream
+from api.routes import index, review, stream
 
 load_dotenv()
 logging.basicConfig(
@@ -22,7 +22,7 @@ logging.basicConfig(
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="code-review-mas API", version="0.2.0")
+    app = FastAPI(title="code-review-mas API", version="0.4.0")
 
     # The React dev server runs on localhost:5173 (per CLAUDE.md).
     # Loose CORS is fine for v0.2 because there's no auth and no
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
 
     app.include_router(review.router)
     app.include_router(stream.router)
+    app.include_router(index.router)
     return app
 
 
