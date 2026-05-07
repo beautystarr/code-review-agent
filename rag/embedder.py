@@ -26,6 +26,12 @@ class EmbedderError(RuntimeError):
 
 
 class Embedder:
+    # Zhipu embedding-3 rejects inputs above ~3K tokens with HTTP 400
+    # (code 1210). 4000 chars is a safe character-side approximation that
+    # avoids the per-input limit while keeping enough content to be
+    # discriminating for code chunks.
+    MAX_INPUT_CHARS = 4000
+
     def __init__(
         self,
         api_key: Optional[str] = None,
@@ -67,6 +73,11 @@ class Embedder:
             client = httpx.AsyncClient(timeout=self._timeout)
             self._client = client
 
+        truncated = [
+            t[: self.MAX_INPUT_CHARS] if len(t) > self.MAX_INPUT_CHARS else t
+            for t in texts
+        ]
+
         try:
             resp = await client.post(
                 self._base_url,
@@ -74,7 +85,7 @@ class Embedder:
                     "Authorization": f"Bearer {self._api_key}",
                     "Content-Type": "application/json",
                 },
-                json={"model": self._model, "input": list(texts)},
+                json={"model": self._model, "input": truncated},
             )
         except httpx.HTTPError as exc:
             raise EmbedderError(f"network error calling {self._base_url}: {exc}") from exc
