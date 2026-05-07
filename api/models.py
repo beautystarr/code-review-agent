@@ -130,6 +130,19 @@ class IndexStatusResponse(BaseModel):
     error: Optional[str] = None
 
 
+class CollectionInfo(BaseModel):
+    """One entry in GET /index/collections."""
+
+    collection_name: str
+    chunk_count: int
+
+
+class CollectionsResponse(BaseModel):
+    """GET /index/collections response."""
+
+    collections: list[CollectionInfo]
+
+
 class ReviewResponse(BaseModel):
     """POST /review response."""
 

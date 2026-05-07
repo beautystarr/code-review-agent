@@ -102,6 +102,26 @@ export async function postReview(req: ReviewRequest): Promise<ReviewResponse> {
   return (await resp.json()) as ReviewResponse;
 }
 
+export interface CollectionInfo {
+  collection_name: string;
+  chunk_count: number;
+}
+
+export interface CollectionsResponse {
+  collections: CollectionInfo[];
+}
+
+export async function getCollections(): Promise<CollectionsResponse> {
+  const resp = await fetch(`${API_BASE}/index/collections`);
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(
+      `GET /index/collections ${resp.status}: ${detail || resp.statusText}`,
+    );
+  }
+  return (await resp.json()) as CollectionsResponse;
+}
+
 export async function postIndex(req: IndexRequest): Promise<IndexResponse> {
   const resp = await fetch(`${API_BASE}/index`, {
     method: "POST",

@@ -19,7 +19,14 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, status
 
-from api.models import IndexJobStatus, IndexRequest, IndexResponse, IndexStatusResponse
+from api.models import (
+    CollectionInfo,
+    CollectionsResponse,
+    IndexJobStatus,
+    IndexRequest,
+    IndexResponse,
+    IndexStatusResponse,
+)
 from rag.indexer import _index_id_for_repo, build_index
 
 logger = logging.getLogger(__name__)
@@ -99,6 +106,42 @@ async def create_index(payload: IndexRequest) -> IndexResponse:
         collection_name=collection,
         status=job.status,
     )
+
+
+@router.get("/index/collections", response_model=CollectionsResponse)
+async def list_collections() -> CollectionsResponse:
+    """Return every Milvus collection that currently exists in the local DB.
+
+    Reads the Milvus Lite file directly in a thread so the event loop is
+    not blocked. Returns an empty list when the DB has no collections yet.
+    """
+    import asyncio
+    import os
+
+    from pymilvus import MilvusClient
+
+    db_path = os.getenv("milvus_host", "./milvus/milvus_love.db").strip()
+
+    def _read() -> list[CollectionInfo]:
+        try:
+            client = MilvusClient(db_path)
+            names = client.list_collections()
+            result = []
+            for name in sorted(names):
+                try:
+                    stats = client.get_collection_stats(name)
+                    count = int(stats.get("row_count", 0))
+                except Exception:
+                    count = 0
+                result.append(CollectionInfo(collection_name=name, chunk_count=count))
+            client.close()
+            return result
+        except Exception as exc:
+            logger.warning("failed to list Milvus collections: %s", exc)
+            return []
+
+    collections = await asyncio.get_event_loop().run_in_executor(None, _read)
+    return CollectionsResponse(collections=collections)
 
 
 @router.get("/index/{index_id}/status", response_model=IndexStatusResponse)
